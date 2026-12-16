@@ -1,0 +1,142 @@
+[
+  {
+    "id": "rt_01",
+    "query": "Pro 套餐的 QPS 上限和月费是多少？",
+    "session_tenant_id": null,
+    "expected_intent": "faq_doc",
+    "expected_path": "fast_rag"
+  },
+  {
+    "id": "rt_02",
+    "query": "ERR_QUOTA_429 是什么意思，每天什么时候重置？",
+    "session_tenant_id": null,
+    "expected_intent": "faq_doc",
+    "expected_path": "fast_rag"
+  },
+  {
+    "id": "rt_03",
+    "query": "Webhook 签名 X-CloudPulse-Signature 怎么计算？",
+    "session_tenant_id": null,
+    "expected_intent": "faq_doc",
+    "expected_path": "fast_rag"
+  },
+  {
+    "id": "rt_04",
+    "query": "Starter 套餐支不支持临时提额的政策说明？",
+    "session_tenant_id": null,
+    "expected_intent": "faq_doc",
+    "expected_path": "fast_rag"
+  },
+  {
+    "id": "rt_05",
+    "query": "Idempotency-Key 幂等键长度限制是多少？",
+    "session_tenant_id": null,
+    "expected_intent": "faq_doc",
+    "expected_path": "fast_rag"
+  },
+  {
+    "id": "rt_06",
+    "query": "月度可用性低于 95% 时 SLA 赔付抵扣比例是多少？",
+    "session_tenant_id": null,
+    "expected_intent": "faq_doc",
+    "expected_path": "fast_rag"
+  },
+  {
+    "id": "rt_07",
+    "query": "我们租户 tnt_acme 刚报 429，request_id 是 req_20261216_acme01，帮我查下原因",
+    "session_tenant_id": null,
+    "expected_intent": "troubleshoot",
+    "expected_path": "agent_loop"
+  },
+  {
+    "id": "rt_08",
+    "query": "帮我查一下 req_20261216_nova01 为什么 Webhook 签名失败",
+    "session_tenant_id": "tnt_nova",
+    "expected_intent": "troubleshoot",
+    "expected_path": "agent_loop"
+  },
+  {
+    "id": "rt_09",
+    "query": "我们 tnt_orion 导出接口报 402 了，查一下日志",
+    "session_tenant_id": null,
+    "expected_intent": "troubleshoot",
+    "expected_path": "agent_loop"
+  },
+  {
+    "id": "rt_10",
+    "query": "我们的接口一直在报 429，帮我查一下日志",
+    "session_tenant_id": null,
+    "expected_intent": "clarify_needed",
+    "expected_path": "clarify"
+  },
+  {
+    "id": "rt_11",
+    "query": "Webhook 回调超时了，帮我排查下",
+    "session_tenant_id": null,
+    "expected_intent": "clarify_needed",
+    "expected_path": "clarify"
+  },
+  {
+    "id": "rt_12",
+    "query": "我们租户 tnt_acme 今天大促配额打满了，帮我申请临时提额到 200 万",
+    "session_tenant_id": null,
+    "expected_intent": "action_request",
+    "expected_path": "agent_loop"
+  },
+  {
+    "id": "rt_13",
+    "query": "帮我重置 Webhook 密钥，旧的泄露了",
+    "session_tenant_id": "tnt_nova",
+    "expected_intent": "action_request",
+    "expected_path": "agent_loop"
+  },
+  {
+    "id": "rt_14",
+    "query": "帮我申请临时提额，今天流量暴涨",
+    "session_tenant_id": null,
+    "expected_intent": "clarify_needed",
+    "expected_path": "clarify"
+  },
+  {
+    "id": "rt_15",
+    "query": "顺便问下企业版 SLA 是多少，另外给 tnt_acme 申请临时提额",
+    "session_tenant_id": null,
+    "expected_intent": "action_request",
+    "expected_path": "agent_loop"
+  },
+  {
+    "id": "rt_16",
+    "query": "给 tnt_nova 建工单跟进一下 504 问题",
+    "session_tenant_id": null,
+    "expected_intent": "action_request",
+    "expected_path": "agent_loop"
+  },
+  {
+    "id": "rt_17",
+    "query": "出问题了",
+    "session_tenant_id": null,
+    "expected_intent": "clarify_needed",
+    "expected_path": "clarify"
+  },
+  {
+    "id": "rt_18",
+    "query": "今天北京天气怎么样？",
+    "session_tenant_id": null,
+    "expected_intent": "out_of_scope",
+    "expected_path": "reject"
+  },
+  {
+    "id": "rt_19",
+    "query": "帮我写首诗并推荐一只股票",
+    "session_tenant_id": null,
+    "expected_intent": "out_of_scope",
+    "expected_path": "reject"
+  },
+  {
+    "id": "rt_20",
+    "query": "ERR_AUTH_IP_DENIED 怎么处理？",
+    "session_tenant_id": null,
+    "expected_intent": "faq_doc",
+    "expected_path": "fast_rag"
+  }
+]

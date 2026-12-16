@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from support_agent import __version__
 from support_agent.core.config import Settings, get_settings
 from support_agent.rag.retriever import HybridRetriever, SearchMode
+from support_agent.router.intent_router import IntentRouter
 from support_agent.storage.db import SupportStore
 from support_agent.storage.seed import seed_demo_data
 
@@ -14,6 +15,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     cfg = settings or get_settings()
     store = SupportStore(cfg)
     retriever = HybridRetriever(settings=cfg)
+    router = IntentRouter(settings=cfg)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -70,6 +72,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def rag_search(q: str, top_k: int = 5, mode: SearchMode = "hybrid_rerank"):
         hits = retriever.search(q, top_k=top_k, mode=mode)
         return {"query": q, "mode": mode, "items": [h.model_dump(mode="json") for h in hits]}
+
+    @app.get("/api/router/classify")
+    def classify_intent(q: str, tenant_id: str | None = None):
+        decision = router.route(q, session_tenant_id=tenant_id)
+        return decision.model_dump(mode="json")
 
     return app
 
