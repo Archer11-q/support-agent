@@ -1,0 +1,98 @@
+[
+  {
+    "id": "rag_01",
+    "query": "接口报 ERR_QUOTA_429 是什么意思，什么时候重置？",
+    "expected_file": "error_codes.md",
+    "must_contain": "ERR_QUOTA_429"
+  },
+  {
+    "id": "rag_02",
+    "query": "ERR_RATE_LIMIT_QPS 应该怎么重试？",
+    "expected_file": "error_codes.md",
+    "must_contain": "ERR_RATE_LIMIT_QPS"
+  },
+  {
+    "id": "rag_03",
+    "query": "Webhook 返回 ERR_WEBHOOK_TIMEOUT_504 的超时阈值是多少毫秒？",
+    "expected_file": "error_codes.md",
+    "must_contain": "ERR_WEBHOOK_TIMEOUT_504"
+  },
+  {
+    "id": "rag_04",
+    "query": "ERR_WEBHOOK_SIG_MISMATCH 签名校验失败怎么排查？",
+    "expected_file": "error_codes.md",
+    "must_contain": "ERR_WEBHOOK_SIG_MISMATCH"
+  },
+  {
+    "id": "rag_05",
+    "query": "账号欠费多久会触发 ERR_BILLING_OVERDUE？",
+    "expected_file": "error_codes.md",
+    "must_contain": "ERR_BILLING_OVERDUE"
+  },
+  {
+    "id": "rag_06",
+    "query": "ERR_AUTH_IP_DENIED 是什么原因引起的？",
+    "expected_file": "error_codes.md",
+    "must_contain": "ERR_AUTH_IP_DENIED"
+  },
+  {
+    "id": "rag_07",
+    "query": "/v2/events/ingest 单次最多上报多少条事件，Body 上限多大？",
+    "expected_file": "api_reference.md",
+    "must_contain": "/v2/events/ingest"
+  },
+  {
+    "id": "rag_08",
+    "query": "Idempotency-Key 幂等键长度限制和冲突状态码是多少？",
+    "expected_file": "api_reference.md",
+    "must_contain": "ERR_IDEMPOTENCY_CONFLICT"
+  },
+  {
+    "id": "rag_09",
+    "query": "X-CloudPulse-Signature 的 HMAC 签名怎么计算？防重放窗口多久？",
+    "expected_file": "api_reference.md",
+    "must_contain": "HMAC_SHA256"
+  },
+  {
+    "id": "rag_10",
+    "query": "重置 Webhook 密钥后旧密钥还能用多久？",
+    "expected_file": "api_reference.md",
+    "must_contain": "15 分钟"
+  },
+  {
+    "id": "rag_11",
+    "query": "Pro 套餐和 Enterprise 套餐的 QPS 上限和月费分别是多少？",
+    "expected_file": "plans_and_sla.md",
+    "must_contain": "150 QPS"
+  },
+  {
+    "id": "rag_12",
+    "query": "Starter 租户能不能申请临时提额？Pro 最高能提多少倍？",
+    "expected_file": "plans_and_sla.md",
+    "must_contain": "Starter 租户不支持临时提额"
+  },
+  {
+    "id": "rag_13",
+    "query": "月度可用性低于 95% 时 SLA 赔付抵扣比例是多少？",
+    "expected_file": "plans_and_sla.md",
+    "must_contain": "50%"
+  },
+  {
+    "id": "rag_14",
+    "query": "排查 429 故障的标准 SOP 步骤是什么？",
+    "expected_file": "troubleshooting_sop.md",
+    "must_contain": "SOP-01"
+  },
+  {
+    "id": "rag_15",
+    "query": "Webhook 502 或 504 故障排查手册 SOP-02 要求核查什么？",
+    "expected_file": "troubleshooting_sop.md",
+    "must_contain": "SOP-02"
+  },
+  {
+    "id": "rag_16",
+    "query": "401 或 403 鉴权失败的标准排障流程是什么？",
+    "expected_file": "troubleshooting_sop.md",
+    "must_contain": "SOP-03"
+  }
+]

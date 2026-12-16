@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from support_agent import __version__
 from support_agent.core.config import Settings, get_settings
+from support_agent.rag.retriever import HybridRetriever, SearchMode
 from support_agent.storage.db import SupportStore
 from support_agent.storage.seed import seed_demo_data
 
@@ -12,11 +13,14 @@ from support_agent.storage.seed import seed_demo_data
 def create_app(settings: Settings | None = None) -> FastAPI:
     cfg = settings or get_settings()
     store = SupportStore(cfg)
+    retriever = HybridRetriever(settings=cfg)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         store.init_schema()
         seed_demo_data(store)
+        if cfg.docs_dir.exists():
+            retriever.index_directory(cfg.docs_dir)
         yield
 
     app = FastAPI(
@@ -34,6 +38,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = cfg
     app.state.store = store
+    app.state.retriever = retriever
 
     @app.get("/healthz")
     def healthz():
@@ -60,6 +65,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/approvals")
     def list_approvals(status: str | None = None):
         return {"items": [a.model_dump(mode="json") for a in store.list_approvals(status)]}
+
+    @app.get("/api/rag/search")
+    def rag_search(q: str, top_k: int = 5, mode: SearchMode = "hybrid_rerank"):
+        hits = retriever.search(q, top_k=top_k, mode=mode)
+        return {"query": q, "mode": mode, "items": [h.model_dump(mode="json") for h in hits]}
 
     return app
 
