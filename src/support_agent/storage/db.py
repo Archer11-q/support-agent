@@ -268,6 +268,172 @@ class SupportStore:
 
     # --- Approvals ---
 
+    def create_approval(
+        self,
+        session_id: str,
+        tenant_id: str,
+        action_type: str,
+        payload: dict[str, Any],
+        reason: str,
+    ) -> ApprovalRequest:
+        approval_id = f"apr_{uuid.uuid4().hex[:10]}"
+        now = _now_iso()
+        ph = self._ph()
+        sql = f"""
+            INSERT INTO approvals (
+                approval_id, session_id, tenant_id, action_type, payload,
+                reason, status, created_at, updated_at
+            ) VALUES ({', '.join([ph] * 9)})
+        """
+        with self._conn() as conn:
+            conn.execute(
+                sql,
+                (
+                    approval_id,
+                    session_id,
+                    tenant_id,
+                    action_type,
+                    json.dumps(payload, ensure_ascii=False),
+                    reason,
+                    "pending",
+                    now,
+                    now,
+                ),
+            )
+            if self.backend == "postgres":
+                conn.commit()
+        return ApprovalRequest(
+            approval_id=approval_id,
+            session_id=session_id,
+            tenant_id=tenant_id,
+            action_type=action_type,  # type: ignore[arg-type]
+            payload=payload,
+            reason=reason,
+            status="pending",
+            created_at=datetime.fromisoformat(now),
+            updated_at=datetime.fromisoformat(now),
+        )
+
+    def get_approval(self, approval_id: str) -> ApprovalRequest | None:
+        ph = self._ph()
+        with self._conn() as conn:
+            cur = conn.execute(
+                f"SELECT * FROM approvals WHERE approval_id = {ph}",
+                (approval_id,),
+            )
+            row = cur.fetchone()
+        if not row:
+            return None
+        data = dict(row)
+        data["payload"] = _parse_json(data["payload"])
+        if data.get("execution_result") is not None:
+            data["execution_result"] = _parse_json(data["execution_result"])
+        return ApprovalRequest(**data)
+
+    def decide_approval(
+        self,
+        approval_id: str,
+        decision: str,
+        reviewer: str,
+        review_note: str = "",
+    ) -> ApprovalRequest:
+        """人工审批决策：仅当 approved 时执行高危租户变更，并写入审计日志。"""
+        if decision not in ("approved", "rejected"):
+            raise ValueError(f"invalid decision: {decision}")
+
+        current = self.get_approval(approval_id)
+        if current is None:
+            raise KeyError(f"approval not found: {approval_id}")
+        if current.status != "pending":
+            raise ValueError(f"approval {approval_id} already decided: {current.status}")
+
+        exec_result: dict[str, Any] | None = None
+        if decision == "approved":
+            exec_result = self._execute_approved_action(current)
+
+        now = _now_iso()
+        ph = self._ph()
+        sql = f"""
+            UPDATE approvals
+            SET status = {ph}, reviewer = {ph}, review_note = {ph},
+                execution_result = {ph}, updated_at = {ph}
+            WHERE approval_id = {ph}
+        """
+        with self._conn() as conn:
+            conn.execute(
+                sql,
+                (
+                    decision,
+                    reviewer,
+                    review_note,
+                    json.dumps(exec_result, ensure_ascii=False) if exec_result is not None else None,
+                    now,
+                    approval_id,
+                ),
+            )
+            if self.backend == "postgres":
+                conn.commit()
+
+        self.append_audit_event(
+            session_id=current.session_id,
+            tenant_id=current.tenant_id,
+            event_type=f"approval_{decision}",
+            payload={
+                "approval_id": approval_id,
+                "action_type": current.action_type,
+                "reviewer": reviewer,
+                "review_note": review_note,
+                "execution_result": exec_result,
+            },
+        )
+        updated = self.get_approval(approval_id)
+        assert updated is not None
+        return updated
+
+    def _execute_approved_action(self, approval: ApprovalRequest) -> dict[str, Any]:
+        tenant = self.get_tenant(approval.tenant_id)
+        if tenant is None:
+            raise KeyError(f"tenant not found: {approval.tenant_id}")
+
+        ph = self._ph()
+        if approval.action_type == "request_quota_increase":
+            new_quota = int(approval.payload["target_daily_quota"])
+            old_quota = tenant.daily_quota
+            with self._conn() as conn:
+                conn.execute(
+                    f"UPDATE tenants SET daily_quota = {ph} WHERE tenant_id = {ph}",
+                    (new_quota, tenant.tenant_id),
+                )
+                if self.backend == "postgres":
+                    conn.commit()
+            return {
+                "executed": True,
+                "tenant_id": tenant.tenant_id,
+                "old_daily_quota": old_quota,
+                "new_daily_quota": new_quota,
+                "duration_days": approval.payload.get("duration_days", 7),
+            }
+
+        if approval.action_type == "reset_webhook_secret":
+            old_ver = tenant.webhook_secret_version
+            new_ver = old_ver + 1
+            with self._conn() as conn:
+                conn.execute(
+                    f"UPDATE tenants SET webhook_secret_version = {ph} WHERE tenant_id = {ph}",
+                    (new_ver, tenant.tenant_id),
+                )
+                if self.backend == "postgres":
+                    conn.commit()
+            return {
+                "executed": True,
+                "tenant_id": tenant.tenant_id,
+                "old_secret_version": old_ver,
+                "new_secret_version": new_ver,
+                "grace_period_minutes": 15,
+            }
+
+        raise ValueError(f"unsupported action_type: {approval.action_type}")
+
     def list_approvals(self, status: str | None = None) -> list[ApprovalRequest]:
         ph = self._ph()
         with self._conn() as conn:
@@ -287,6 +453,95 @@ class SupportStore:
                 data["execution_result"] = _parse_json(data["execution_result"])
             items.append(ApprovalRequest(**data))
         return items
+
+    # --- Sessions & Messages ---
+
+    def ensure_session(self, session_id: str, tenant_id: str | None = None) -> dict[str, Any]:
+        now = _now_iso()
+        ph = self._ph()
+        with self._conn() as conn:
+            cur = conn.execute(
+                f"SELECT * FROM sessions WHERE session_id = {ph}", (session_id,)
+            )
+            row = cur.fetchone()
+            if row is None:
+                conn.execute(
+                    f"""
+                    INSERT INTO sessions (session_id, tenant_id, compacted_summary, created_at, updated_at)
+                    VALUES ({', '.join([ph] * 5)})
+                    """,
+                    (session_id, tenant_id, "", now, now),
+                )
+                if self.backend == "postgres":
+                    conn.commit()
+                return {
+                    "session_id": session_id,
+                    "tenant_id": tenant_id,
+                    "compacted_summary": "",
+                }
+            data = dict(row)
+            if tenant_id and not data.get("tenant_id"):
+                conn.execute(
+                    f"UPDATE sessions SET tenant_id = {ph}, updated_at = {ph} WHERE session_id = {ph}",
+                    (tenant_id, now, session_id),
+                )
+                if self.backend == "postgres":
+                    conn.commit()
+                data["tenant_id"] = tenant_id
+            return data
+
+    def append_message(
+        self,
+        session_id: str,
+        role: str,
+        content: str,
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        now = _now_iso()
+        ph = self._ph()
+        with self._conn() as conn:
+            conn.execute(
+                f"""
+                INSERT INTO messages (session_id, role, content, metadata, compacted, created_at)
+                VALUES ({', '.join([ph] * 6)})
+                """,
+                (
+                    session_id,
+                    role,
+                    content,
+                    json.dumps(metadata or {}, ensure_ascii=False),
+                    False if self.backend == "postgres" else 0,
+                    now,
+                ),
+            )
+            if self.backend == "postgres":
+                conn.commit()
+
+    def list_messages(self, session_id: str) -> list[dict[str, Any]]:
+        ph = self._ph()
+        with self._conn() as conn:
+            cur = conn.execute(
+                f"SELECT role, content, metadata, compacted, created_at FROM messages WHERE session_id = {ph} ORDER BY id ASC",
+                (session_id,),
+            )
+            rows = cur.fetchall()
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            d = dict(row)
+            d["metadata"] = _parse_json(d["metadata"])
+            out.append(d)
+        return out
+
+    def update_session_summary(self, session_id: str, summary: str) -> None:
+        now = _now_iso()
+        ph = self._ph()
+        with self._conn() as conn:
+            conn.execute(
+                f"UPDATE sessions SET compacted_summary = {ph}, updated_at = {ph} WHERE session_id = {ph}",
+                (summary, now, session_id),
+            )
+            if self.backend == "postgres":
+                conn.commit()
 
     # --- Audit Events (append-only) ---
 
