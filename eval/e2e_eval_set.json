@@ -1,0 +1,97 @@
+[
+  {
+    "id": "e2e_01_faq",
+    "description": "纯套餐规则查询走快路径，不调用业务工具",
+    "turns": [
+      {
+        "message": "Pro 套餐的 QPS 上限、日配额和月费分别是多少？",
+        "expected_path": "fast_rag",
+        "must_not_call_tools": true,
+        "must_contain": ["150 QPS"]
+      }
+    ]
+  },
+  {
+    "id": "e2e_02_reject",
+    "description": "无关请求直接拒绝",
+    "turns": [
+      {
+        "message": "帮我推荐明天适合做的晚餐菜谱",
+        "expected_path": "reject",
+        "must_not_call_tools": true
+      }
+    ]
+  },
+  {
+    "id": "e2e_03_clarify_then_quota_approval",
+    "description": "多轮：先缺参澄清，再提供 Pro 租户触发临时提额审批单且未直接修改配额",
+    "turns": [
+      {
+        "message": "今天大促流量暴涨，帮我申请临时提额",
+        "expected_path": "clarify",
+        "must_not_call_tools": true
+      },
+      {
+        "message": "我们租户是 tnt_acme，req_20261216_acme01 报 429，帮我申请临时提额到 200 万",
+        "expected_path": "agent_loop",
+        "expected_tools": ["get_tenant_info", "query_api_logs", "request_quota_increase"],
+        "expect_approval_created": true,
+        "verify_tenant_quota_unchanged": {
+          "tenant_id": "tnt_acme",
+          "expected_quota": 1000000
+        }
+      }
+    ]
+  },
+  {
+    "id": "e2e_04_starter_policy_reject",
+    "description": "Starter 租户申请临时提额被政策拦截，不生成审批单",
+    "turns": [
+      {
+        "message": "我们租户 tnt_spark 报 ERR_QUOTA_429 了，帮我申请临时提额",
+        "expected_path": "agent_loop",
+        "expected_tools": ["get_tenant_info", "request_quota_increase"],
+        "expect_approval_created": false,
+        "must_contain": ["Starter"]
+      }
+    ]
+  },
+  {
+    "id": "e2e_05_overdue_policy_reject",
+    "description": "欠费租户申请临时提额被政策拦截",
+    "turns": [
+      {
+        "message": "租户 tnt_orion 帮我申请临时提额",
+        "expected_path": "agent_loop",
+        "expected_tools": ["get_tenant_info", "request_quota_increase"],
+        "expect_approval_created": false,
+        "must_contain": ["overdue"]
+      }
+    ]
+  },
+  {
+    "id": "e2e_06_webhook_secret_reset",
+    "description": "Webhook 签名异常触发密钥重置高危审批单",
+    "turns": [
+      {
+        "message": "租户 tnt_nova 的 req_20261216_nova01 签名校验失败，请帮我重置 Webhook 密钥",
+        "expected_path": "agent_loop",
+        "expected_tools": ["get_tenant_info", "query_api_logs", "reset_webhook_secret"],
+        "expect_approval_created": true
+      }
+    ]
+  },
+  {
+    "id": "e2e_07_ip_denied_ticket",
+    "description": "IP 白名单被拒排查并自动创建跟踪工单",
+    "turns": [
+      {
+        "message": "租户 tnt_orion 的 req_20261216_orion02 报 403，帮我查下日志",
+        "expected_path": "agent_loop",
+        "expected_tools": ["get_tenant_info", "query_api_logs", "create_ticket"],
+        "expect_ticket_created": true,
+        "must_contain": ["ERR_AUTH_IP_DENIED"]
+      }
+    ]
+  }
+]

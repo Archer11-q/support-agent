@@ -14,7 +14,7 @@ from support_agent.rag.retriever import HybridRetriever, RetrievedChunk
 from support_agent.router.intent_router import IntentRouter, RouteDecision
 from support_agent.storage.db import SupportStore
 
-QUOTA_NUM_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(万|百万|k|K|m|M)?")
+QUOTA_NUM_RE = re.compile(r"(?<![A-Za-z0-9_])(\d+(?:\.\d+)?)\s*(万|百万|k|K|m|M)?(?![A-Za-z0-9_])")
 
 STATIC_SYSTEM_PROMPT = """你是 CloudPulse API 平台的技术支持工程师。
 工作规范：
