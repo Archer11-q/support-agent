@@ -268,6 +268,22 @@ class SupportStore:
 
     # --- Approvals ---
 
+    def find_pending_approval(self, tenant_id: str, action_type: str) -> ApprovalRequest | None:
+        ph = self._ph()
+        with self._conn() as conn:
+            cur = conn.execute(
+                f"SELECT * FROM approvals WHERE tenant_id = {ph} AND action_type = {ph} AND status = 'pending' LIMIT 1",
+                (tenant_id, action_type),
+            )
+            row = cur.fetchone()
+        if not row:
+            return None
+        data = dict(row)
+        data["payload"] = _parse_json(data["payload"])
+        if data.get("execution_result") is not None:
+            data["execution_result"] = _parse_json(data["execution_result"])
+        return ApprovalRequest(**data)
+
     def create_approval(
         self,
         session_id: str,
@@ -398,36 +414,50 @@ class SupportStore:
         ph = self._ph()
         if approval.action_type == "request_quota_increase":
             new_quota = int(approval.payload["target_daily_quota"])
-            old_quota = tenant.daily_quota
-            with self._conn() as conn:
-                conn.execute(
-                    f"UPDATE tenants SET daily_quota = {ph} WHERE tenant_id = {ph}",
-                    (new_quota, tenant.tenant_id),
+            expected_quota = int(approval.payload.get("current_daily_quota", tenant.daily_quota))
+            if tenant.status != "active" or tenant.daily_quota != expected_quota:
+                raise RuntimeError(
+                    f"conflict: 租户当前状态({tenant.status})或日配额({tenant.daily_quota})与审批单快照({expected_quota})不一致，拒绝执行"
                 )
+            with self._conn() as conn:
+                cur = conn.execute(
+                    f"UPDATE tenants SET daily_quota = {ph} WHERE tenant_id = {ph} AND daily_quota = {ph} AND status = 'active'",
+                    (new_quota, tenant.tenant_id, expected_quota),
+                )
+                if cur.rowcount != 1:
+                    raise RuntimeError("conflict: 并发修改导致配额更新乐观锁校验失败")
                 if self.backend == "postgres":
                     conn.commit()
             return {
                 "executed": True,
                 "tenant_id": tenant.tenant_id,
-                "old_daily_quota": old_quota,
+                "old_daily_quota": expected_quota,
                 "new_daily_quota": new_quota,
                 "duration_days": approval.payload.get("duration_days", 7),
             }
 
         if approval.action_type == "reset_webhook_secret":
-            old_ver = tenant.webhook_secret_version
-            new_ver = old_ver + 1
-            with self._conn() as conn:
-                conn.execute(
-                    f"UPDATE tenants SET webhook_secret_version = {ph} WHERE tenant_id = {ph}",
-                    (new_ver, tenant.tenant_id),
+            expected_ver = int(
+                approval.payload.get("current_secret_version", tenant.webhook_secret_version)
+            )
+            if tenant.webhook_secret_version != expected_ver:
+                raise RuntimeError(
+                    f"conflict: 租户当前 Webhook 密钥版本(v{tenant.webhook_secret_version})与审批单快照(v{expected_ver})不一致，拒绝执行"
                 )
+            new_ver = expected_ver + 1
+            with self._conn() as conn:
+                cur = conn.execute(
+                    f"UPDATE tenants SET webhook_secret_version = {ph} WHERE tenant_id = {ph} AND webhook_secret_version = {ph}",
+                    (new_ver, tenant.tenant_id, expected_ver),
+                )
+                if cur.rowcount != 1:
+                    raise RuntimeError("conflict: 并发修改导致密钥版本乐观锁校验失败")
                 if self.backend == "postgres":
                     conn.commit()
             return {
                 "executed": True,
                 "tenant_id": tenant.tenant_id,
-                "old_secret_version": old_ver,
+                "old_secret_version": expected_ver,
                 "new_secret_version": new_ver,
                 "grace_period_minutes": 15,
             }

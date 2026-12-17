@@ -139,6 +139,15 @@ class SupportToolbox:
                 "error": f"{tenant.plan} 套餐临时提额有效期不能超过 {max_days} 天。",
             }
 
+        existing = self.store.find_pending_approval(tenant_id, "request_quota_increase")
+        if existing is not None:
+            return {
+                "submitted": True,
+                "deduplicated": True,
+                "requires_human_approval": True,
+                "approval": existing.model_dump(mode="json"),
+            }
+
         approval = self.store.create_approval(
             session_id=session_id,
             tenant_id=tenant_id,
@@ -176,6 +185,15 @@ class SupportToolbox:
         tenant = self.store.get_tenant(tenant_id)
         if tenant is None:
             return {"submitted": False, "error": f"未找到租户 {tenant_id}"}
+
+        existing = self.store.find_pending_approval(tenant_id, "reset_webhook_secret")
+        if existing is not None:
+            return {
+                "submitted": True,
+                "deduplicated": True,
+                "requires_human_approval": True,
+                "approval": existing.model_dump(mode="json"),
+            }
 
         approval = self.store.create_approval(
             session_id=session_id,

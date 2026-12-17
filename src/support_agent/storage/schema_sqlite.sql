@@ -54,6 +54,10 @@ CREATE TABLE IF NOT EXISTS approvals (
     updated_at TEXT NOT NULL
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS uq_approvals_pending_tenant_action
+    ON approvals(tenant_id, action_type)
+    WHERE status = 'pending';
+
 CREATE TABLE IF NOT EXISTS sessions (
     session_id TEXT PRIMARY KEY,
     tenant_id TEXT REFERENCES tenants(tenant_id),
